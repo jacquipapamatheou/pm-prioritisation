@@ -113,12 +113,19 @@
   <main class="max-w-5xl mx-auto px-6 sm:px-12 pt-10 space-y-12">
 
     <!-- Page Title Header -->
-    <header class="space-y-2">
-      <div class="text-4xl mb-2">🧭</div>
-      <h1 class="text-3xl font-bold tracking-tight text-[#37352F]">Product Idea Prioritisation</h1>
-      <p class="text-sm text-[#787774] max-w-2xl leading-relaxed">
-        Score ideas across the four value pillars (<span class="text-[#37352F] font-medium">Customer, Business, Strategic, Brand</span>), <span class="text-[#37352F] font-medium">Confidence</span> (0–3), and <span class="text-[#37352F] font-medium">Effort</span> (S–XL). Ideas move freely across the four Value Quadrants based on their net alignment—ideas scored evenly across all four sit right in the middle.
-      </p>
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="space-y-2">
+        <div class="text-4xl mb-2">🧭</div>
+        <h1 class="text-3xl font-bold tracking-tight text-[#37352F]">Product Idea Prioritisation</h1>
+        <p class="text-sm text-[#787774] max-w-2xl leading-relaxed">
+          Score ideas across the four value pillars (<span class="text-[#37352F] font-medium">Customer, Business, Strategic, Brand</span>), <span class="text-[#37352F] font-medium">Confidence</span> (0–3), and <span class="text-[#37352F] font-medium">Effort</span> (S–XL). Ideas move freely across the four Value Quadrants based on their net alignment—ideas scored evenly across all four sit right in the middle.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 pt-2">
+        <button id="copy-link-btn-hero" onclick="app.copyShareableLink()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold bg-[#2383E2] hover:bg-[#1B6EC2] text-white shadow-xs transition cursor-pointer">
+          <span>🔗 Share / Copy Link</span>
+        </button>
+      </div>
     </header>
 
     <!-- ==========================================
@@ -376,12 +383,22 @@
       copyShareableLink() {
         this.save();
         const url = window.location.href;
-        navigator.clipboard.writeText(url).then(() => {
-          const btn = document.getElementById('copy-link-btn');
-          const original = btn.innerHTML;
-          btn.innerHTML = '<span>✓ Link Copied!</span>';
-          setTimeout(() => { btn.innerHTML = original; }, 2000);
-        });
+        const notifyCopied = () => {
+          ['copy-link-btn', 'copy-link-btn-hero'].forEach(id => {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+            const original = btn.innerHTML;
+            btn.innerHTML = '<span>✓ Link Copied!</span>';
+            setTimeout(() => { btn.innerHTML = original; }, 2000);
+          });
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(notifyCopied).catch(() => {
+            prompt('Copy this shareable link:', url);
+          });
+        } else {
+          prompt('Copy this shareable link:', url);
+        }
       },
 
       getTotalValue(idea) {
