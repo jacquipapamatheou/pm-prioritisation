@@ -267,6 +267,7 @@
 
   <script>
     const STORAGE_KEY = 'notion_pm_prioritisation_v4';
+    const PUBLIC_HOST_URL = 'https://jacquipapamatheou.github.io/pm-prioritisation/';
 
     // Sample ideas showing distinct pulls + a balanced idea sitting in the center
     const DEFAULT_IDEAS = [
@@ -339,21 +340,85 @@
       sortKey: null,        // null | column key
       sortDir: 'desc',      // 'asc' | 'desc'
 
+      encodeState() {
+        // Compact array format: [id, title, customer, business, strategic, brand, confidence, effort]
+        const compact = this.ideas.map(i => [
+          i.id,
+          i.title || '',
+          Number(i.customer) || 0,
+          Number(i.business) || 0,
+          Number(i.strategic) || 0,
+          Number(i.brand) || 0,
+          Number(i.confidence) || 0,
+          i.effort || 'M'
+        ]);
+        const json = JSON.stringify(compact);
+        // URL-safe base64 (no +, /, or = padding that breaks hyperlinks in Slack/Notion)
+        return btoa(unescape(encodeURIComponent(json)))
+          .replace(/\+/g, '-')
+          .replace(/\//g, '_')
+          .replace(/=+$/, '');
+      },
+
+      decodeState(str) {
+        let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const parsed = JSON.parse(decodeURIComponent(escape(atob(b64))));
+        if (!Array.isArray(parsed) || parsed.length === 0) return null;
+        // Support both compact tuple format and legacy object format
+        if (Array.isArray(parsed[0])) {
+          return parsed.map(row => ({
+            id: String(row[0]),
+            title: String(row[1] || ''),
+            customer: Number(row[2]) || 0,
+            business: Number(row[3]) || 0,
+            strategic: Number(row[4]) || 0,
+            brand: Number(row[5]) || 0,
+            confidence: Number(row[6]) || 0,
+            effort: String(row[7] || 'M')
+          }));
+        }
+        return parsed;
+      },
+
+      getShareableUrl() {
+        const token = this.encodeState();
+        // Always generate an https:// link even if clicked from a local file:// preview
+        const base = window.location.protocol === 'file:'
+          ? PUBLIC_HOST_URL
+          : (window.location.origin + window.location.pathname);
+        return `${base}?d=${token}`;
+      },
+
       init() {
-        // 1. Check if URL hash contains shared state (#data=...)
+        // 1. Check query parameter (?d=...) or legacy hash (#data=...)
+        const params = new URLSearchParams(window.location.search);
+        const queryData = params.get('d');
         const hash = window.location.hash;
-        if (hash && hash.startsWith('#data=')) {
+
+        if (queryData) {
           try {
-            const base64 = decodeURIComponent(hash.slice(6));
-            const decoded = JSON.parse(decodeURIComponent(escape(atob(base64))));
-            if (Array.isArray(decoded) && decoded.length > 0) {
+            const decoded = this.decodeState(queryData);
+            if (decoded) {
               this.ideas = decoded;
               this.save();
               this.render();
               return;
             }
           } catch (e) {
-            console.warn('Could not parse shared URL state:', e);
+            console.warn('Could not parse shared query state:', e);
+          }
+        } else if (hash && hash.startsWith('#data=')) {
+          try {
+            const decoded = this.decodeState(decodeURIComponent(hash.slice(6)));
+            if (decoded) {
+              this.ideas = decoded;
+              this.save();
+              this.render();
+              return;
+            }
+          } catch (e) {
+            console.warn('Could not parse shared hash state:', e);
           }
         }
 
@@ -373,31 +438,33 @@
 
       save() {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.ideas));
-        // Keep URL hash updated silently so copying the browser URL also shares state
-        try {
-          const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(this.ideas))));
-          history.replaceState(null, '', '#data=' + encodeURIComponent(encoded));
-        } catch (e) {}
+        // Keep browser URL updated when running on http/https
+        if (window.location.protocol !== 'file:') {
+          try {
+            const token = this.encodeState();
+            history.replaceState(null, '', `${window.location.pathname}?d=${token}`);
+          } catch (e) {}
+        }
       },
 
       copyShareableLink() {
         this.save();
-        const url = window.location.href;
+        const url = this.getShareableUrl();
         const notifyCopied = () => {
           ['copy-link-btn', 'copy-link-btn-hero'].forEach(id => {
             const btn = document.getElementById(id);
             if (!btn) return;
             const original = btn.innerHTML;
-            btn.innerHTML = '<span>✓ Link Copied!</span>';
-            setTimeout(() => { btn.innerHTML = original; }, 2000);
+            btn.innerHTML = '<span>✓ https:// Link Copied!</span>';
+            setTimeout(() => { btn.innerHTML = original; }, 2200);
           });
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(url).then(notifyCopied).catch(() => {
-            prompt('Copy this shareable link:', url);
+            prompt('Copy this shareable https:// link:', url);
           });
         } else {
-          prompt('Copy this shareable link:', url);
+          prompt('Copy this shareable https:// link:', url);
         }
       },
 
