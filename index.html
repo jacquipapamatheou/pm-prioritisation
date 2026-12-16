@@ -271,14 +271,14 @@
 
     // Sample ideas showing distinct pulls + a balanced idea sitting in the center
     const DEFAULT_IDEAS = [
-      { id: '1', title: 'Instant Bill-Split Links', customer: 3, business: 1, strategic: 0, brand: 1, confidence: 3, effort: 'M' },
-      { id: '2', title: 'One-Click Tax Time Exporter', customer: 3, business: 0, strategic: 0, brand: 0, confidence: 3, effort: 'S' },
-      { id: '3', title: 'Partner Cashback Network', customer: 0, business: 3, strategic: 1, brand: 0, confidence: 3, effort: 'L' },
-      { id: '4', title: 'Premium FX Subscription Tier', customer: 1, business: 3, strategic: 1, brand: 0, confidence: 2, effort: 'M' },
-      { id: '5', title: 'Open Banking API Platform', customer: 0, business: 1, strategic: 3, brand: 0, confidence: 3, effort: 'XL' },
-      { id: '6', title: 'Real-Time ML Fraud Engine', customer: 1, business: 1, strategic: 3, brand: 0, confidence: 2, effort: 'L' },
-      { id: '7', title: 'Custom App Icons & Themes', customer: 1, business: 0, strategic: 0, brand: 3, confidence: 3, effort: 'S' },
-      { id: '8', title: 'All-Rounder Core App Polish', customer: 2, business: 2, strategic: 2, brand: 2, confidence: 3, effort: 'M' }
+      { id: '1', title: 'Instant Bill-Split Links', desc: 'Allow users to split any transaction via a shareable link, even if friends are not on the app.', customer: 3, business: 1, strategic: 0, brand: 1, confidence: 3, effort: 'M' },
+      { id: '2', title: 'One-Click Tax Time Exporter', desc: 'Generate pre-categorised CSV and PDF expense bundles for sole traders and freelancers at tax time.', customer: 3, business: 0, strategic: 0, brand: 0, confidence: 3, effort: 'S' },
+      { id: '3', title: 'Partner Cashback Network', desc: 'Merchant-funded card-linked offers that drive new interchange and affiliate revenue.', customer: 0, business: 3, strategic: 1, brand: 0, confidence: 3, effort: 'L' },
+      { id: '4', title: 'Premium FX Subscription Tier', desc: 'Monthly subscription for frequent travellers offering zero-markup FX and airport lounge passes.', customer: 1, business: 3, strategic: 1, brand: 0, confidence: 2, effort: 'M' },
+      { id: '5', title: 'Open Banking API Platform', desc: 'Public developer API and webhook ecosystem to establish long-term platform lock-in.', customer: 0, business: 1, strategic: 3, brand: 0, confidence: 3, effort: 'XL' },
+      { id: '6', title: 'Real-Time ML Fraud Engine', desc: 'In-house streaming fraud scoring model reducing false-positive card blocks by 40%.', customer: 1, business: 1, strategic: 3, brand: 0, confidence: 2, effort: 'L' },
+      { id: '7', title: 'Custom App Icons & Themes', desc: 'Collectible seasonal home screen icons and custom app colour themes that drive word-of-mouth.', customer: 1, business: 0, strategic: 0, brand: 3, confidence: 3, effort: 'S' },
+      { id: '8', title: 'All-Rounder Core App Polish', desc: 'Cross-cutting speed, reliability, and onboarding improvements benefiting all four pillars equally.', customer: 2, business: 2, strategic: 2, brand: 2, confidence: 3, effort: 'M' }
     ];
 
     const QUADRANTS = {
@@ -336,12 +336,13 @@
     const app = {
       ideas: [],
       selectedId: null,
+      expandedIds: new Set(),
       effortFilter: 'peak', // 'peak' | 'all'
       sortKey: null,        // null | column key
       sortDir: 'desc',      // 'asc' | 'desc'
 
       encodeState() {
-        // Compact array format: [id, title, customer, business, strategic, brand, confidence, effort]
+        // Compact array format: [id, title, customer, business, strategic, brand, confidence, effort, desc]
         const compact = this.ideas.map(i => [
           i.id,
           i.title || '',
@@ -350,7 +351,8 @@
           Number(i.strategic) || 0,
           Number(i.brand) || 0,
           Number(i.confidence) || 0,
-          i.effort || 'M'
+          i.effort || 'M',
+          i.desc || ''
         ]);
         const json = JSON.stringify(compact);
         // URL-safe base64 (no +, /, or = padding that breaks hyperlinks in Slack/Notion)
@@ -375,7 +377,8 @@
             strategic: Number(row[4]) || 0,
             brand: Number(row[5]) || 0,
             confidence: Number(row[6]) || 0,
-            effort: String(row[7] || 'M')
+            effort: String(row[7] || 'M'),
+            desc: String(row[8] || '')
           }));
         }
         return parsed;
@@ -569,15 +572,32 @@
       updateField(id, field, value) {
         const idea = this.ideas.find(i => i.id === id);
         if (!idea) return;
-        idea[field] = (field === 'effort' || field === 'title') ? value : Number(value);
+        idea[field] = (field === 'effort' || field === 'title' || field === 'desc') ? value : Number(value);
         this.save();
         this.render();
+      },
+
+      toggleExpand(id, event) {
+        if (event) event.stopPropagation();
+        if (this.expandedIds.has(id)) {
+          this.expandedIds.delete(id);
+        } else {
+          this.expandedIds.add(id);
+        }
+        this.renderTableBody();
+        if (this.expandedIds.has(id)) {
+          setTimeout(() => {
+            const textarea = document.getElementById(`desc-input-${id}`);
+            if (textarea) textarea.focus();
+          }, 20);
+        }
       },
 
       addNewIdea() {
         const newIdea = {
           id: String(Date.now()),
           title: 'Untitled idea',
+          desc: '',
           customer: 2,
           business: 2,
           strategic: 2,
@@ -587,6 +607,7 @@
         };
         this.ideas.push(newIdea);
         this.selectedId = newIdea.id;
+        this.expandedIds.add(newIdea.id);
         this.save();
         this.render();
 
@@ -634,11 +655,12 @@
       },
 
       exportCSV() {
-        const headers = ['Idea', 'Customer (0-3)', 'Business (0-3)', 'Strategic (0-3)', 'Brand (0-3)', 'Total Value', 'Confidence (0-3)', 'Effort', 'Value Quadrant'];
+        const headers = ['Idea', 'Description', 'Customer (0-3)', 'Business (0-3)', 'Strategic (0-3)', 'Brand (0-3)', 'Total Value', 'Confidence (0-3)', 'Effort', 'Value Quadrant'];
         const rows = this.getSortedIdeas().map(i => {
           const { quadrant } = this.getValuePlacement(i);
           return [
             `"${(i.title || '').replace(/"/g, '""')}"`,
+            `"${(i.desc || '').replace(/"/g, '""')}"`,
             i.customer, i.business, i.strategic, i.brand,
             this.getTotalValue(i), i.confidence, i.effort,
             quadrant.label
@@ -711,18 +733,42 @@
           const total = this.getTotalValue(idea);
           const { quadrant } = this.getValuePlacement(idea);
           const isSelected = this.selectedId === idea.id;
+          const isExpanded = this.expandedIds.has(idea.id);
+          const hasDesc = Boolean(idea.desc && idea.desc.trim().length > 0);
 
           return `
             <tr onclick="app.selectIdea('${idea.id}')" class="group transition cursor-pointer ${isSelected ? 'bg-[#F1F1EF]' : 'hover:bg-[#F7F7F5]/80'}">
-              <!-- Title -->
-              <td class="py-1.5 px-3 border-r border-[#E9E9E7]" onclick="event.stopPropagation()">
-                <input
-                  id="title-input-${idea.id}"
-                  type="text"
-                  value="${(idea.title || '').replace(/"/g, '&quot;')}"
-                  onchange="app.updateField('${idea.id}', 'title', this.value)"
-                  class="w-full bg-transparent text-[#37352F] font-medium text-sm focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#2383E2] rounded px-1 py-0.5"
-                />
+              <!-- Title + Expand Toggle -->
+              <td class="py-1.5 px-2.5 border-r border-[#E9E9E7]" onclick="event.stopPropagation()">
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onclick="app.toggleExpand('${idea.id}', event)"
+                    class="w-5 h-5 rounded flex items-center justify-center text-[#787774] hover:text-[#37352F] hover:bg-[#E9E9E7]/70 transition shrink-0 cursor-pointer"
+                    title="${isExpanded ? 'Hide description' : (hasDesc ? 'Show description' : 'Add description')}"
+                  >
+                    <svg class="w-3 h-3 transition-transform duration-150 ${isExpanded ? 'rotate-90 text-[#37352F]' : ''}" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M6 3.5L11 8L6 12.5V3.5Z" />
+                    </svg>
+                  </button>
+                  <input
+                    id="title-input-${idea.id}"
+                    type="text"
+                    value="${(idea.title || '').replace(/"/g, '&quot;')}"
+                    onchange="app.updateField('${idea.id}', 'title', this.value)"
+                    class="w-full bg-transparent text-[#37352F] font-medium text-sm focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#2383E2] rounded px-1 py-0.5"
+                  />
+                  ${hasDesc && !isExpanded ? `
+                    <button
+                      type="button"
+                      onclick="app.toggleExpand('${idea.id}', event)"
+                      class="text-[10px] text-[#9B9A97] hover:text-[#37352F] px-1 rounded hover:bg-[#E9E9E7]/60 shrink-0 cursor-pointer"
+                      title="${(idea.desc || '').replace(/"/g, '&quot;')}"
+                    >
+                      📝
+                    </button>
+                  ` : ''}
+                </div>
               </td>
 
               <!-- 1a: 4 Value Scores (0-3) -->
@@ -762,6 +808,22 @@
                 </button>
               </td>
             </tr>
+            ${isExpanded ? `
+              <tr class="bg-[#FBFBFA]">
+                <td colspan="10" class="py-2.5 pl-9 pr-4 border-b border-[#E9E9E7]">
+                  <div class="flex items-start gap-2">
+                    <span class="text-[11px] font-medium text-[#787774] uppercase tracking-wider pt-1 shrink-0">Description:</span>
+                    <textarea
+                      id="desc-input-${idea.id}"
+                      rows="2"
+                      placeholder="Add context, problem statement, or notes for this idea..."
+                      onchange="app.updateField('${idea.id}', 'desc', this.value)"
+                      class="w-full bg-white border border-[#E9E9E7] rounded-md px-2.5 py-1.5 text-xs text-[#37352F] placeholder-[#9B9A97] focus:outline-none focus:ring-1 focus:ring-[#2383E2] resize-y"
+                    >${(idea.desc || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
+                  </div>
+                </td>
+              </tr>
+            ` : ''}
           `;
         }).join('');
       },
